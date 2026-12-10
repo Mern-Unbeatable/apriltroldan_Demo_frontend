@@ -1,4 +1,4 @@
-const base = import.meta.env.VITE_API_URL || "";
+const base = (import.meta.env.VITE_API_URL || "https://api.apriltroldan.maktechgroup.tech").replace(/\/$/, "");
 
 async function readJson(response) {
   const data = await response.json().catch(() => ({}));
