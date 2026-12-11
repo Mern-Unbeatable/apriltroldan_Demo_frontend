@@ -34,6 +34,17 @@ function statusCopy(row) {
 }
 
 function StoreMark({ id }) {
+  if (id === "walmart") {
+    return (
+      <span
+        aria-hidden="true"
+        className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[#0071ce] text-[12px] font-bold text-[#ffc220]"
+      >
+        W
+      </span>
+    );
+  }
+
   if (id === "sams") {
     return (
       <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[#e8f3fc]" aria-hidden="true">
@@ -71,10 +82,15 @@ function storeRows(catalogRetailers, priceRetailers) {
   });
 }
 
+function comparePrice(row) {
+  if (typeof row.unitPrice === "number") return row.unitPrice;
+  return shownPrice(row)?.value ?? null;
+}
+
 function sortByPrice(rows) {
   return [...rows].sort((left, right) => {
-    const leftPrice = shownPrice(left)?.value ?? null;
-    const rightPrice = shownPrice(right)?.value ?? null;
+    const leftPrice = comparePrice(left);
+    const rightPrice = comparePrice(right);
     if (leftPrice == null && rightPrice == null) return 0;
     if (leftPrice == null) return 1;
     if (rightPrice == null) return -1;
@@ -85,11 +101,10 @@ function sortByPrice(rows) {
 function ProductRow({ product, priceRetailers }) {
   const sorted = sortByPrice(storeRows(product.retailers, priceRetailers));
   const best = sorted.find((row) => shownPrice(row)) || null;
-  const packQuantity = sorted.find((row) => row.packQuantity)?.packQuantity;
   const imageUrl = sorted.find((row) => row.image)?.image;
 
   return (
-    <div className="grid gap-4 border-t border-[#eaecf0] px-4 py-4 first:border-t-0 md:grid-cols-[minmax(15rem,17.5rem)_minmax(0,1fr)_11.5rem] md:items-center md:px-5 md:py-5">
+    <div className="grid gap-4 border-t border-[#eaecf0] px-4 py-4 first:border-t-0 md:grid-cols-[minmax(12.5rem,15rem)_minmax(0,1fr)_10.5rem] md:items-center md:px-5 md:py-5">
       <div className="flex items-center gap-3">
         <div className="grid h-[4.5rem] w-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-xl border border-[#eaecf0] bg-white">
           {imageUrl ? (
@@ -102,33 +117,33 @@ function ProductRow({ product, priceRetailers }) {
         </div>
         <div className="min-w-0">
           <h2 className="text-[15px] leading-5 font-semibold text-[#101828]">{product.name}</h2>
-          <p className="mt-1 text-sm text-[#667085]">
-            {product.size}
-            {packQuantity ? ` (${packQuantity} pack)` : ""}
-          </p>
+          <p className="mt-1 text-sm text-[#667085]">{product.size}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {sorted.map((row) => {
           const price = shownPrice(row);
           const problem = statusCopy(row);
           return (
-            <article key={`${product.id}-${row.id}`} className="rounded-xl border border-[#e4e7ec] bg-white px-3.5 py-3">
+            <article key={`${product.id}-${row.id}`} className="min-w-0 rounded-xl border border-[#e4e7ec] bg-white px-2.5 py-3 sm:px-3.5">
               <a
                 href={row.url || undefined}
                 target="_blank"
                 rel="noreferrer"
-                className={`flex items-center gap-2 text-sm font-semibold text-[#1d2939] ${row.url ? "hover:text-[#0071ce]" : "pointer-events-none"}`}
+                className={`flex min-w-0 flex-col items-start gap-1.5 text-[11px] font-semibold text-[#1d2939] sm:flex-row sm:items-center sm:gap-2 sm:text-sm ${row.url ? "hover:text-[#0071ce]" : "pointer-events-none"}`}
               >
                 <StoreMark id={row.id} />
-                <span className="truncate">{row.name.replace(" Wholesale Club", "")}</span>
+                <span className="max-w-full truncate">{row.name.replace(" Wholesale Club", "")}</span>
               </a>
-              <p className="mt-3 text-[1.7rem] leading-none font-bold tracking-tight text-[#101828]">
+              <p className="mt-3 text-xl leading-none font-bold tracking-tight text-[#101828] sm:text-[1.65rem]">
                 {price ? formatMoney(price.value, row.currency, price.digits) : "—"}
               </p>
+              {row.packQuantity ? (
+                <p className="mt-1.5 text-xs text-[#98a2b3]">{row.packQuantity} pack</p>
+              ) : null}
               {typeof row.unitPrice === "number" && typeof row.packPrice === "number" && (
-                <p className="mt-1.5 text-xs text-[#98a2b3]">
+                <p className="mt-1 text-xs text-[#98a2b3]">
                   {formatMoney(row.unitPrice, row.currency, 4)} {unitLabel(product)}
                 </p>
               )}
@@ -182,7 +197,7 @@ export default function ComparisonTable({ products, priceProducts, bagCount, onB
 
   return (
     <section className="mt-6 overflow-hidden rounded-2xl border border-[#e4e7ec] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
-      <div className="hidden grid-cols-[minmax(15rem,17.5rem)_minmax(0,1fr)_11.5rem] items-center gap-4 bg-[#f2f4f7] px-5 py-3 text-[13px] font-semibold text-[#667085] md:grid">
+      <div className="hidden grid-cols-[minmax(12.5rem,15rem)_minmax(0,1fr)_10.5rem] items-center gap-4 bg-[#f2f4f7] px-5 py-3 text-[13px] font-semibold text-[#667085] md:grid">
         <div>Product</div>
         <div>My Vendors (Real-Time Price)</div>
         <div className="text-right">Best Price</div>

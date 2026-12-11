@@ -118,7 +118,7 @@ export default function Dashboard() {
             <p className="flex items-center gap-1.5 text-sm text-[#667085]">
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#12b76a]" aria-hidden="true" />
               {refreshing
-                ? "Checking both stores for each product. Sam's Club can take several minutes."
+                ? "Checking Walmart, BJ's, and Sam's Club. This can take several minutes."
                 : prices?.fetchedAt
                   ? `Updated ${formatWhen(prices.fetchedAt)}`
                   : "Not checked yet. Press Refresh to load prices."}
