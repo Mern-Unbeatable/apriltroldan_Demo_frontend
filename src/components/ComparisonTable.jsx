@@ -17,47 +17,49 @@ function formatMoney(amount, currency = "USD", digits = 2) {
   }).format(amount);
 }
 
-function formatWhen(value) {
-  if (!value) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const [year, month, day] = value.split("-").map(Number);
-    return new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
-      new Date(year, month - 1, day),
-    );
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
-function formatStock(value) {
-  if (!value) return null;
-  const text = String(value).replaceAll("_", " ").toLowerCase();
-  if (text === "in stock") return "In stock";
-  if (text === "out of stock") return "Out of stock";
-  return text.charAt(0).toUpperCase() + text.slice(1);
+function shownPrice(row) {
+  if (typeof row.packPrice === "number") return { value: row.packPrice, digits: 2 };
+  if (typeof row.unitPrice === "number") return { value: row.unitPrice, digits: 4 };
+  return null;
 }
 
 function statusCopy(row) {
-  if (!row.collected) return "Press Refresh prices to check this store.";
+  if (!row.collected) return "Press Refresh to check this store.";
   if (row.status === "ok") return null;
   if (/did not finish|took too long/i.test(row.message || "")) {
-    return "This store took too long to answer. Refresh to try again.";
+    return "This store took too long to answer.";
   }
-  if (row.missing?.includes("price")) return "The product page did not include a price.";
-  return "A price could not be collected from this store.";
+  if (row.missing?.includes("price")) return "No price on the product page.";
+  return "A price could not be collected.";
 }
 
-export default function ComparisonTable({
-  catalogRetailers,
-  priceRetailers,
-  bagCount,
-  onBagCountChange,
-}) {
-  const rows = (catalogRetailers || []).map((catalog) => {
+function StoreMark({ id }) {
+  if (id === "sams") {
+    return (
+      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[#e8f3fc]" aria-hidden="true">
+        <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 fill-[#0071ce]">
+          <path d="M10 1.2 18.8 10 10 18.8 1.2 10Z" />
+        </svg>
+      </span>
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[#e31837] text-[9px] font-bold tracking-tight text-white"
+    >
+      BJ
+    </span>
+  );
+}
+
+function unitLabel(product) {
+  return product?.productType === "Bottled water" ? "per bottle" : "per bag";
+}
+
+function storeRows(catalogRetailers, priceRetailers) {
+  return (catalogRetailers || []).map((catalog) => {
     const live = (priceRetailers || []).find((item) => item.id === catalog.id);
     return {
       ...catalog,
@@ -67,126 +69,158 @@ export default function ComparisonTable({
       collected: Boolean(live),
     };
   });
+}
 
-  const priced = rows.filter((row) => typeof row.unitPrice === "number");
-  const lowest =
-    priced.length > 1
-      ? priced.reduce((best, row) => (row.unitPrice < best ? row.unitPrice : best), priced[0].unitPrice)
-      : null;
-  const totals = rows.map((row) => ({
-    ...row,
-    total: typeof row.unitPrice === "number" ? totalCost(row.unitPrice, bagCount) : null,
-  }));
-  const comparableTotals = totals.filter((row) => row.total != null);
-  const savings =
-    comparableTotals.length > 1
-      ? Math.round(
-          (Math.max(...comparableTotals.map((row) => row.total)) -
-            Math.min(...comparableTotals.map((row) => row.total))) *
-            100,
-        ) / 100
-      : null;
+function sortByPrice(rows) {
+  return [...rows].sort((left, right) => {
+    const leftPrice = shownPrice(left)?.value ?? null;
+    const rightPrice = shownPrice(right)?.value ?? null;
+    if (leftPrice == null && rightPrice == null) return 0;
+    if (leftPrice == null) return 1;
+    if (rightPrice == null) return -1;
+    return leftPrice - rightPrice;
+  });
+}
+
+function ProductRow({ product, priceRetailers }) {
+  const sorted = sortByPrice(storeRows(product.retailers, priceRetailers));
+  const best = sorted.find((row) => shownPrice(row)) || null;
+  const packQuantity = sorted.find((row) => row.packQuantity)?.packQuantity;
+  const imageUrl = sorted.find((row) => row.image)?.image;
 
   return (
-    <section className="mt-5">
-      <div className="grid gap-4 md:grid-cols-2">
-        {rows.map((row) => {
-          const isLowest = lowest != null && row.unitPrice === lowest;
-          const stock = formatStock(row.availability);
+    <div className="grid gap-4 border-t border-[#eaecf0] px-4 py-4 first:border-t-0 md:grid-cols-[minmax(15rem,17.5rem)_minmax(0,1fr)_11.5rem] md:items-center md:px-5 md:py-5">
+      <div className="flex items-center gap-3">
+        <div className="grid h-[4.5rem] w-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-xl border border-[#eaecf0] bg-white">
+          {imageUrl ? (
+            <img src={imageUrl} alt="" className="h-full w-full object-contain p-1" />
+          ) : (
+            <span className="px-1 text-center text-[10px] font-semibold tracking-wide text-[#98a2b3] uppercase">
+              {product.size || "Item"}
+            </span>
+          )}
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-[15px] leading-5 font-semibold text-[#101828]">{product.name}</h2>
+          <p className="mt-1 text-sm text-[#667085]">
+            {product.size}
+            {packQuantity ? ` (${packQuantity} pack)` : ""}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {sorted.map((row) => {
+          const price = shownPrice(row);
           const problem = statusCopy(row);
           return (
-            <article
-              key={row.id}
-              className={`rounded-2xl border bg-white p-5 ${
-                isLowest ? "border-[#0f7a4a] ring-1 ring-[#0f7a4a]" : "border-[#e4dccf]"
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-lg font-semibold text-[#17352b]">{row.name}</h3>
-                  <p className="mt-1 text-sm text-[#6d6256]">
-                    {row.packQuantity ? `${row.packQuantity} bags in the case` : "Case size unknown"}
-                  </p>
-                </div>
-                {isLowest && (
-                  <span className="rounded-full bg-[#e7f6ee] px-2.5 py-1 text-xs font-semibold text-[#0f7a4a]">
-                    Lower price
-                  </span>
-                )}
-                {row.stale && (
-                  <span className="rounded-full bg-[#f8efe0] px-2.5 py-1 text-xs font-semibold text-[#8a5a12]">
-                    Previous price
-                  </span>
-                )}
-              </div>
-
-              <p className="mt-6 font-display text-5xl leading-none text-[#1e1a16]">
-                {formatMoney(row.unitPrice, row.currency, 4)}
+            <article key={`${product.id}-${row.id}`} className="rounded-xl border border-[#e4e7ec] bg-white px-3.5 py-3">
+              <a
+                href={row.url || undefined}
+                target="_blank"
+                rel="noreferrer"
+                className={`flex items-center gap-2 text-sm font-semibold text-[#1d2939] ${row.url ? "hover:text-[#0071ce]" : "pointer-events-none"}`}
+              >
+                <StoreMark id={row.id} />
+                <span className="truncate">{row.name.replace(" Wholesale Club", "")}</span>
+              </a>
+              <p className="mt-3 text-[1.7rem] leading-none font-bold tracking-tight text-[#101828]">
+                {price ? formatMoney(price.value, row.currency, price.digits) : "—"}
               </p>
-              <p className="mt-2 text-sm text-[#6d6256]">per bag</p>
-
-              <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-[#efe7db] pt-4 text-sm">
-                <div>
-                  <dt className="text-[#8a7352]">Case price</dt>
-                  <dd className="mt-1 font-semibold text-[#1e1a16]">
-                    {formatMoney(row.packPrice, row.currency)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[#8a7352]">Stock</dt>
-                  <dd className="mt-1 font-semibold text-[#1e1a16]">{stock || "—"}</dd>
-                </div>
-              </dl>
-
-              {row.title && <p className="mt-4 text-sm leading-6 text-[#5c5146]">{row.title}</p>}
-              {row.collectedAt && (
-                <p className="mt-2 text-sm text-[#6d6256]">Checked {formatWhen(row.collectedAt)}</p>
+              {typeof row.unitPrice === "number" && typeof row.packPrice === "number" && (
+                <p className="mt-1.5 text-xs text-[#98a2b3]">
+                  {formatMoney(row.unitPrice, row.currency, 4)} {unitLabel(product)}
+                </p>
               )}
-              {problem && <p className="mt-3 text-sm leading-6 text-[#8a4b2f]">{problem}</p>}
-              {row.url && (
-                <a
-                  href={row.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-4 inline-flex text-sm font-semibold text-[#17352b] underline decoration-[#c9852a] underline-offset-4"
-                >
-                  View on {row.name}
-                </a>
-              )}
+              {row.stale && <p className="mt-2 text-xs font-medium text-[#b54708]">Previous price</p>}
+              {problem && <p className="mt-2 text-xs leading-5 text-[#b42318]">{problem}</p>}
             </article>
           );
         })}
       </div>
 
-      <div className="mt-4 rounded-2xl bg-[#17352b] p-5 text-[#f6f1e7]">
-        <label className="block max-w-xs">
-          <span className="text-sm text-[#d7cbb8]">Bags you need</span>
+      <div className="rounded-xl bg-[#e7f8ee] px-4 py-3.5 md:text-right">
+        <p className="text-[1.7rem] leading-none font-bold tracking-tight text-[#079455]">
+          {best ? formatMoney(shownPrice(best).value, best.currency, shownPrice(best).digits) : "—"}
+        </p>
+        {best ? (
+          <>
+            <span className="mt-2.5 inline-flex rounded-md bg-[#d1fadf] px-2 py-0.5 text-[11px] font-semibold text-[#067647]">
+              Best Price
+            </span>
+            <p className="mt-1.5 text-sm text-[#667085]">at {best.name.replace(" Wholesale Club", "")}</p>
+          </>
+        ) : (
+          <p className="mt-2 text-sm text-[#667085]">Shown when a store has a price.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function ComparisonTable({ products, priceProducts, bagCount, onBagCountChange }) {
+  const list = products || [];
+  const summaries = list.map((product) => {
+    const live = (priceProducts || []).find((item) => item.id === product.id);
+    const totals = sortByPrice(storeRows(product.retailers, live?.retailers))
+      .filter((row) => typeof row.unitPrice === "number")
+      .map((row) => ({
+        id: row.id,
+        name: row.name.replace(" Wholesale Club", ""),
+        currency: row.currency,
+        total: totalCost(row.unitPrice, bagCount),
+      }))
+      .filter((row) => row.total != null);
+    const savings =
+      totals.length > 1
+        ? Math.round(
+            (Math.max(...totals.map((row) => row.total)) - Math.min(...totals.map((row) => row.total))) * 100,
+          ) / 100
+        : null;
+    return { product, totals, savings };
+  });
+
+  return (
+    <section className="mt-6 overflow-hidden rounded-2xl border border-[#e4e7ec] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
+      <div className="hidden grid-cols-[minmax(15rem,17.5rem)_minmax(0,1fr)_11.5rem] items-center gap-4 bg-[#f2f4f7] px-5 py-3 text-[13px] font-semibold text-[#667085] md:grid">
+        <div>Product</div>
+        <div>My Vendors (Real-Time Price)</div>
+        <div className="text-right">Best Price</div>
+      </div>
+
+      {list.map((product) => {
+        const live = (priceProducts || []).find((item) => item.id === product.id);
+        return <ProductRow key={product.id} product={product} priceRetailers={live?.retailers} />;
+      })}
+
+      <div className="flex flex-col gap-3 border-t border-[#eaecf0] bg-[#fcfcfd] px-4 py-3.5 md:px-5">
+        <label className="flex items-center gap-2 text-sm text-[#667085]">
+          Units you need
           <input
             type="number"
             min="1"
             max="10000"
             value={bagCount}
             onChange={(event) => onBagCountChange(event.target.value)}
-            className="mt-2 h-12 w-full rounded-xl border border-[#2d5448] bg-[#102820] px-3 text-lg outline-none focus:border-[#c9852a]"
+            className="h-9 w-24 rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm font-medium text-[#101828] outline-none focus:border-[#2563eb]"
           />
         </label>
-
-        <div className="mt-5 grid gap-4 sm:grid-cols-3">
-          {totals.map((row) => (
-            <div key={row.id}>
-              <p className="text-sm text-[#d7cbb8]">{row.name} total</p>
-              <p className="mt-1 text-2xl font-semibold">{formatMoney(row.total, row.currency)}</p>
-            </div>
-          ))}
-          <div>
-            <p className="text-sm text-[#d7cbb8]">You save</p>
-            <p className="mt-1 text-2xl font-semibold text-[#f0c36a]">
-              {savings == null ? "—" : formatMoney(savings)}
+        <div className="grid gap-2">
+          {summaries.map(({ product, totals, savings }) => (
+            <p key={product.id} className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#667085]">
+              <span className="font-medium text-[#344054]">{product.name}</span>
+              {totals.map((row) => (
+                <span key={row.id}>
+                  {row.name}{" "}
+                  <span className="font-semibold text-[#101828]">{formatMoney(row.total, row.currency)}</span>
+                </span>
+              ))}
+              <span>
+                You save{" "}
+                <span className="font-semibold text-[#079455]">{savings == null ? "—" : formatMoney(savings)}</span>
+              </span>
             </p>
-            {savings == null && (
-              <p className="mt-1 text-sm text-[#d7cbb8]">Shown when both stores have a price.</p>
-            )}
-          </div>
+          ))}
         </div>
       </div>
     </section>
