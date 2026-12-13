@@ -68,7 +68,7 @@ function StoreMark({ id }) {
 }
 
 function unitLabel(product) {
-  return product?.productType === "Bottled water" ? "per bottle" : "per bag";
+  return product?.productType === "Potato chips" || product?.productType === "Tortilla chips" ? "per bag" : "per bottle";
 }
 
 function storeRows(catalogRetailers, priceRetailers) {
