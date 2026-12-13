@@ -47,6 +47,7 @@ export default function Dashboard() {
         setProduct(productData);
         setPrices(priceData);
         setZipCode(productData.defaultZip || "19103");
+        if (priceData.refreshing) setRefreshing(true);
       } catch (loadError) {
         if (!cancelled) setError(friendlyError(loadError.message));
       } finally {
@@ -60,17 +61,39 @@ export default function Dashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!refreshing) return undefined;
+    let cancelled = false;
+
+    async function poll() {
+      try {
+        const next = await getPrices();
+        if (cancelled) return;
+        setPrices(next);
+        if (!next.refreshing) setRefreshing(false);
+      } catch {
+        // The server check can still be running. The next poll tries again.
+      }
+    }
+
+    const timer = setInterval(poll, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [refreshing]);
+
   async function handleRefresh() {
     setRefreshing(true);
     setError("");
     try {
       const next = await refreshPrices(zipCode);
       setPrices(next);
+      if (!next.refreshing) setRefreshing(false);
     } catch (refreshError) {
+      setRefreshing(false);
       if (refreshError.payload?.products || refreshError.payload?.retailers) setPrices(refreshError.payload);
       setError(friendlyError(refreshError.message));
-    } finally {
-      setRefreshing(false);
     }
   }
 
@@ -118,7 +141,7 @@ export default function Dashboard() {
             <p className="flex items-center gap-1.5 text-sm text-[#667085]">
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#12b76a]" aria-hidden="true" />
               {refreshing
-                ? "Checking Walmart, BJ's, and Sam's Club. This can take several minutes."
+                ? "Checking the stores. Each price appears as soon as that store answers."
                 : prices?.fetchedAt
                   ? `Updated ${formatWhen(prices.fetchedAt)}`
                   : "Not checked yet. Press Refresh to load prices."}
@@ -145,6 +168,7 @@ export default function Dashboard() {
           priceProducts={priceProducts}
           bagCount={bagCount}
           onBagCountChange={setBagCount}
+          refreshing={refreshing}
         />
       </main>
     </div>

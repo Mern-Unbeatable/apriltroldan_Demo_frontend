@@ -23,9 +23,11 @@ function shownPrice(row) {
   return null;
 }
 
-function statusCopy(row) {
-  if (!row.collected) return "Press Refresh to check this store.";
-  if (row.status === "ok") return null;
+function statusCopy(row, refreshing) {
+  if (!row.collected) {
+    return refreshing ? "Checking this store." : "Press Refresh to check this store.";
+  }
+  if (row.status === "ok" || row.stale || shownPrice(row)) return null;
   if (/did not finish|took too long/i.test(row.message || "")) {
     return "This store took too long to answer.";
   }
@@ -98,7 +100,7 @@ function sortByPrice(rows) {
   });
 }
 
-function ProductRow({ product, priceRetailers }) {
+function ProductRow({ product, priceRetailers, refreshing }) {
   const sorted = sortByPrice(storeRows(product.retailers, priceRetailers));
   const best = sorted.find((row) => shownPrice(row)) || null;
   const imageUrl = sorted.find((row) => row.image)?.image;
@@ -124,7 +126,7 @@ function ProductRow({ product, priceRetailers }) {
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {sorted.map((row) => {
           const price = shownPrice(row);
-          const problem = statusCopy(row);
+          const problem = statusCopy(row, refreshing);
           return (
             <article key={`${product.id}-${row.id}`} className="min-w-0 rounded-xl border border-[#e4e7ec] bg-white px-2.5 py-3 sm:px-3.5">
               <a
@@ -173,7 +175,7 @@ function ProductRow({ product, priceRetailers }) {
   );
 }
 
-export default function ComparisonTable({ products, priceProducts, bagCount, onBagCountChange }) {
+export default function ComparisonTable({ products, priceProducts, bagCount, onBagCountChange, refreshing }) {
   const list = products || [];
   const summaries = list.map((product) => {
     const live = (priceProducts || []).find((item) => item.id === product.id);
@@ -205,7 +207,9 @@ export default function ComparisonTable({ products, priceProducts, bagCount, onB
 
       {list.map((product) => {
         const live = (priceProducts || []).find((item) => item.id === product.id);
-        return <ProductRow key={product.id} product={product} priceRetailers={live?.retailers} />;
+        return (
+          <ProductRow key={product.id} product={product} priceRetailers={live?.retailers} refreshing={refreshing} />
+        );
       })}
 
       <div className="flex flex-col gap-3 border-t border-[#eaecf0] bg-[#fcfcfd] px-4 py-3.5 md:px-5">
